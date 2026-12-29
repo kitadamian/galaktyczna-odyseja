@@ -1,0 +1,1826 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Galaktyczna Odyseja</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['Fredoka', 'system-ui', 'sans-serif'],
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Blokada przypadkowego przewijania, zaznaczania i zoomowania na urządzeniach mobilnych */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* Animacja unoszenia dla elementów UI */
+    @keyframes floatSoft {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatSoft 3.5s ease-in-out infinite;
+    }
+
+    /* Glassmorphism dopasowany do trybu ciemnego i jasnego */
+    .glass-panel {
+      background: rgba(15, 23, 42, 0.72);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+    html:not(.dark) .glass-panel {
+      background: rgba(255, 255, 255, 0.80);
+      border: 1px solid rgba(99, 102, 241, 0.25);
+      box-shadow: 0 20px 50px rgba(79, 70, 229, 0.16);
+    }
+
+    /* Przyciski dotykowe na urządzenia mobilne */
+    .touch-btn {
+      background: rgba(15, 23, 42, 0.52);
+      border: 2px solid rgba(255, 255, 255, 0.28);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      color: #f8fafc;
+      transition: transform 0.08s ease, background-color 0.08s ease, border-color 0.08s ease;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+      touch-action: none;
+    }
+    html:not(.dark) .touch-btn {
+      background: rgba(255, 255, 255, 0.65);
+      border: 2px solid rgba(79, 70, 229, 0.35);
+      color: #1e1b4b;
+      box-shadow: 0 6px 18px rgba(79, 70, 229, 0.18);
+    }
+    .touch-btn.active, .touch-btn:active {
+      transform: scale(0.92);
+      background: rgba(250, 204, 21, 0.85);
+      border-color: #fef08a;
+      color: #1e1b4b;
+    }
+
+    /* Stylizacja przycisków głównych */
+    .btn-primary {
+      background: linear-gradient(135deg, #f59e0b 0%, #ef4444 50%, #ec4899 100%);
+      box-shadow: 0 8px 24px rgba(236, 72, 153, 0.4), inset 0 2px 0 rgba(255, 255, 255, 0.4);
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .btn-primary:hover {
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 12px 30px rgba(236, 72, 153, 0.55), inset 0 2px 0 rgba(255, 255, 255, 0.5);
+    }
+    .btn-primary:active {
+      transform: translateY(1px) scale(0.98);
+    }
+
+    /* Przyciski ikon HUD */
+    .hud-icon-btn {
+      transition: transform 0.12s ease, background-color 0.15s ease;
+    }
+    .hud-icon-btn:active {
+      transform: scale(0.92);
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-white dark:text-slate-100 select-none overflow-hidden">
+
+  <!-- Główny Canvas gry -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- GÓRNY PASEK HUD (widoczny podczas gry) -->
+  <div id="hud" class="hidden fixed top-0 left-0 right-0 z-20 p-2 sm:p-4 pointer-events-none flex flex-wrap items-start justify-between gap-2">
+    <!-- Lewy blok: Życia, Gwiazdki, Poziom, Punkty -->
+    <div class="flex flex-wrap items-center gap-2 pointer-events-auto">
+      <!-- Życia -->
+      <div class="glass-panel rounded-2xl px-3 py-1.5 flex items-center gap-1.5" title="Życia">
+        <div id="hudHearts" class="flex items-center gap-1 text-lg sm:text-xl leading-none"></div>
+      </div>
+
+      <!-- Gwiazdki (Star Bits) -->
+      <div class="glass-panel rounded-2xl px-3 py-1.5 flex items-center gap-1.5 text-amber-400 dark:text-amber-300 font-display font-bold text-sm sm:text-base">
+        <span>⭐</span>
+        <span id="hudStars">0/0</span>
+      </div>
+
+      <!-- Power Star / Portal status -->
+      <div id="hudPowerStarBadge" class="glass-panel rounded-2xl px-3 py-1.5 flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100">
+        <span id="hudPowerIcon">🔒</span>
+        <span id="hudPowerText" class="hidden sm:inline">Portal zamknięty</span>
+      </div>
+
+      <!-- Galaktyka / Poziom -->
+      <div class="glass-panel rounded-2xl px-3 py-1.5 flex items-center gap-1.5 text-xs sm:text-sm font-bold text-indigo-700 dark:text-cyan-300">
+        <span>🪐</span>
+        <span id="hudLevel">Galaktyka 1</span>
+      </div>
+
+      <!-- Punkty -->
+      <div class="glass-panel rounded-2xl px-3 py-1.5 flex items-center gap-1.5 text-xs sm:text-sm font-bold text-slate-800 dark:text-white">
+        <span>🏆</span>
+        <span id="hudScore">0</span>
+      </div>
+    </div>
+
+    <!-- Prawy blok: Przełączniki Audio, Motyw, Autor, Pauza -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto ml-auto">
+      <button id="btnMusic" class="hud-icon-btn glass-panel rounded-xl p-2 sm:p-2.5 text-slate-800 dark:text-white hover:bg-indigo-500/20" title="Włącz/Wyłącz muzykę">
+        <span id="iconMusic" class="text-base sm:text-lg leading-none block">🎵</span>
+      </button>
+      <button id="btnSfx" class="hud-icon-btn glass-panel rounded-xl p-2 sm:p-2.5 text-slate-800 dark:text-white hover:bg-indigo-500/20" title="Włącz/Wyłącz efekty dźwiękowe">
+        <span id="iconSfx" class="text-base sm:text-lg leading-none block">🔊</span>
+      </button>
+      <button id="btnTheme" class="hud-icon-btn glass-panel rounded-xl p-2 sm:p-2.5 text-slate-800 dark:text-white hover:bg-indigo-500/20" title="Przełącz tryb ciemny / jasny">
+        <span id="iconTheme" class="text-base sm:text-lg leading-none block">🌙</span>
+      </button>
+      <button id="btnAuthorHud" class="hud-icon-btn glass-panel rounded-xl p-2 sm:p-2.5 text-slate-800 dark:text-white hover:bg-indigo-500/20" title="O autorze">
+        <span class="text-base sm:text-lg leading-none block">ℹ️</span>
+      </button>
+      <button id="btnPause" class="hud-icon-btn glass-panel rounded-xl p-2 sm:p-2.5 text-slate-800 dark:text-white hover:bg-indigo-500/20" title="Pauza (P / Esc)">
+        <span class="text-base sm:text-lg leading-none block">⏸️</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- POWIADOMIENIE W GRZE (Toast) -->
+  <div id="gameToast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+    <div class="glass-panel rounded-full px-5 py-2 text-sm sm:text-base font-display font-bold text-amber-500 dark:text-amber-300 shadow-xl whitespace-nowrap"></div>
+  </div>
+
+  <!-- STEROWANIE DOTYKOWE (widoczne podczas gry na ekranach dotykowych / wąskich) -->
+  <div id="touchControls" class="hidden fixed bottom-0 left-0 right-0 z-20 p-3 sm:p-5 flex items-end justify-between pointer-events-none">
+    <!-- Lewy kciuk: Lewo / Prawo -->
+    <div class="flex items-center gap-3 pointer-events-auto">
+      <button id="touchLeft" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-2xl sm:text-3xl font-bold" aria-label="W lewo">
+        ◀
+      </button>
+      <button id="touchRight" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center text-2xl sm:text-3xl font-bold" aria-label="W prawo">
+        ▶
+      </button>
+    </div>
+
+    <!-- Prawy kciuk: Wir / Skok -->
+    <div class="flex items-center gap-3 pointer-events-auto">
+      <button id="touchSpin" class="touch-btn w-16 h-16 sm:w-20 sm:h-20 rounded-full flex flex-col items-center justify-center text-xs font-bold leading-tight" aria-label="Atak wirowy">
+        <span class="text-xl sm:text-2xl">🌀</span>
+        <span class="text-[10px] sm:text-xs">WIR</span>
+      </button>
+      <button id="touchJump" class="touch-btn w-20 h-20 sm:w-24 sm:h-24 rounded-full flex flex-col items-center justify-center text-xs font-bold leading-tight" aria-label="Skok">
+        <span class="text-2xl sm:text-3xl">🚀</span>
+        <span class="text-[10px] sm:text-xs">SKOK</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- EKRAN STARTOWY -->
+  <div id="startScreen" class="fixed inset-0 z-30 flex items-center justify-center p-4 overflow-y-auto">
+    <div class="glass-panel rounded-3xl w-full max-w-lg p-6 sm:p-8 text-center my-auto relative">
+      <!-- Górne przełączniki na ekranie startowym -->
+      <div class="flex justify-center gap-2 mb-4">
+        <button id="btnMusicStart" class="hud-icon-btn rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold bg-slate-200/70 dark:bg-slate-800/80 text-slate-800 dark:text-slate-100 border border-slate-300/60 dark:border-slate-600/50 flex items-center gap-1.5">
+          <span id="iconMusicStart">🎵</span> Muzyka
+        </button>
+        <button id="btnSfxStart" class="hud-icon-btn rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold bg-slate-200/70 dark:bg-slate-800/80 text-slate-800 dark:text-slate-100 border border-slate-300/60 dark:border-slate-600/50 flex items-center gap-1.5">
+          <span id="iconSfxStart">🔊</span> Dźwięki
+        </button>
+        <button id="btnThemeStart" class="hud-icon-btn rounded-xl px-3 py-1.5 text-xs sm:text-sm font-semibold bg-slate-200/70 dark:bg-slate-800/80 text-slate-800 dark:text-slate-100 border border-slate-300/60 dark:border-slate-600/50 flex items-center gap-1.5">
+          <span id="iconThemeStart">🌙</span> Motyw
+        </button>
+      </div>
+
+      <!-- Tytuł -->
+      <div class="animate-float mb-2">
+        <span class="text-5xl sm:text-6xl drop-shadow-lg">🌌</span>
+      </div>
+      <h1 class="font-display text-3xl sm:text-5xl font-bold tracking-tight bg-gradient-to-r from-amber-400 via-pink-400 to-cyan-400 bg-clip-text text-transparent mb-2">
+        Galaktyczna Odyseja
+      </h1>
+      <p class="text-sm sm:text-base text-slate-700 dark:text-slate-300 mb-5">
+        Skacz między sferycznymi planetami, zbieraj gwiazdki i pokonuj kosmiczne stworki w grawitacji 360°!
+      </p>
+
+      <!-- Rekord -->
+      <div id="bestScoreBox" class="inline-flex items-center gap-2 rounded-full px-4 py-1 mb-5 text-xs sm:text-sm font-bold bg-amber-400/20 text-amber-700 dark:text-amber-300 border border-amber-400/40">
+        🏆 Rekord: <span id="bestScoreValue">0</span> pkt
+      </div>
+
+      <!-- Przycisk GRAJ -->
+      <button id="btnPlay" class="btn-primary w-full py-3.5 sm:py-4 rounded-2xl text-white font-display text-xl sm:text-2xl font-bold tracking-wide mb-5">
+        ▶ ZAGRAJ
+      </button>
+
+      <!-- Krótka instrukcja sterowania -->
+      <div class="grid grid-cols-2 gap-2.5 text-left text-xs sm:text-sm mb-5">
+        <div class="rounded-xl p-3 bg-slate-200/60 dark:bg-slate-800/60 border border-slate-300/40 dark:border-slate-700/60">
+          <div class="font-bold text-slate-900 dark:text-white mb-1">💻 Komputer</div>
+          <div class="text-slate-700 dark:text-slate-300 space-y-0.5">
+            <div><b>A / D</b> lub <b>← / →</b> – ruch</div>
+            <div><b>W / ↑ / Spacja</b> – skok</div>
+            <div><b>Shift / E / Klik</b> – wir (Spin)</div>
+          </div>
+        </div>
+        <div class="rounded-xl p-3 bg-slate-200/60 dark:bg-slate-800/60 border border-slate-300/40 dark:border-slate-700/60">
+          <div class="font-bold text-slate-900 dark:text-white mb-1">📱 Telefon / Tablet</div>
+          <div class="text-slate-700 dark:text-slate-300 space-y-0.5">
+            <div><b>◀ / ▶</b> – bieg po planecie</div>
+            <div><b>🚀 Skok</b> – skok orbitalny</div>
+            <div><b>🌀 Wir</b> – atak i dodatkowy lot</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Stopka o autorze -->
+      <div class="pt-3 border-t border-slate-300/50 dark:border-slate-700/60 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+        <span>Autor gry: <strong class="text-slate-900 dark:text-white">Damian Kita</strong></span>
+        <span>•</span>
+        <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer" class="font-semibold text-indigo-600 dark:text-cyan-400 hover:underline">
+          linktr.ee/kitadamian ↗
+        </a>
+        <span>•</span>
+        <button id="btnAuthorStart" class="font-semibold text-pink-600 dark:text-pink-400 hover:underline">
+          O autorze
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EKRAN PAUZY -->
+  <div id="pauseScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl w-full max-w-sm p-6 text-center">
+      <h2 class="font-display text-3xl font-bold text-slate-900 dark:text-white mb-2">⏸️ Pauza</h2>
+      <p class="text-sm text-slate-600 dark:text-slate-300 mb-6">Chwila oddechu wśród gwiazd.</p>
+      <div class="flex flex-col gap-3">
+        <button id="btnResume" class="btn-primary py-3 rounded-2xl text-white font-display text-lg font-bold">
+          ▶ Wznów grę
+        </button>
+        <button id="btnRestartPause" class="py-3 rounded-2xl font-bold bg-slate-200/80 dark:bg-slate-800/80 text-slate-900 dark:text-white hover:bg-slate-300 dark:hover:bg-slate-700 transition">
+          🔄 Zacznij poziom od nowa
+        </button>
+        <button id="btnMenuPause" class="py-3 rounded-2xl font-bold bg-slate-200/50 dark:bg-slate-800/50 text-slate-700 dark:text-slate-300 hover:bg-slate-300/70 dark:hover:bg-slate-700/70 transition">
+          🏠 Menu główne
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EKRAN PRZEJŚCIA POZIOMU / WYGRANEJ GALAKTYKI -->
+  <div id="levelClearScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl w-full max-w-md p-6 sm:p-8 text-center">
+      <div class="text-5xl mb-2 animate-float">🌟</div>
+      <h2 id="levelClearTitle" class="font-display text-3xl font-bold text-amber-500 dark:text-amber-300 mb-2">
+        Galaktyka ukończona!
+      </h2>
+      <p id="levelClearSubtitle" class="text-sm sm:text-base text-slate-700 dark:text-slate-300 mb-5">
+        Portal do kolejnego świata został otwarty!
+      </p>
+      <div class="grid grid-cols-2 gap-3 mb-6">
+        <div class="rounded-2xl p-3 bg-slate-200/70 dark:bg-slate-800/70">
+          <div class="text-xs text-slate-600 dark:text-slate-400">Wynik</div>
+          <div id="clearScore" class="font-display text-2xl font-bold text-slate-900 dark:text-white">0</div>
+        </div>
+        <div class="rounded-2xl p-3 bg-slate-200/70 dark:bg-slate-800/70">
+          <div class="text-xs text-slate-600 dark:text-slate-400">Gwiazdki</div>
+          <div id="clearStars" class="font-display text-2xl font-bold text-amber-500 dark:text-amber-300">0/0</div>
+        </div>
+      </div>
+      <button id="btnNextLevel" class="btn-primary w-full py-3.5 rounded-2xl text-white font-display text-xl font-bold">
+        🚀 Następna Galaktyka
+      </button>
+    </div>
+  </div>
+
+  <!-- EKRAN GAME OVER -->
+  <div id="gameOverScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl w-full max-w-md p-6 sm:p-8 text-center">
+      <div class="text-5xl mb-2">💫</div>
+      <h2 class="font-display text-3xl font-bold text-rose-500 dark:text-rose-400 mb-2">
+        Koniec podróży
+      </h2>
+      <p class="text-sm sm:text-base text-slate-700 dark:text-slate-300 mb-5">
+        Twój odkrywca stracił wszystkie serca, ale kosmos wciąż czeka!
+      </p>
+      <div class="grid grid-cols-2 gap-3 mb-6">
+        <div class="rounded-2xl p-3 bg-slate-200/70 dark:bg-slate-800/70">
+          <div class="text-xs text-slate-600 dark:text-slate-400">Twój wynik</div>
+          <div id="overScore" class="font-display text-2xl font-bold text-slate-900 dark:text-white">0</div>
+        </div>
+        <div class="rounded-2xl p-3 bg-slate-200/70 dark:bg-slate-800/70">
+          <div class="text-xs text-slate-600 dark:text-slate-400">Rekord</div>
+          <div id="overBest" class="font-display text-2xl font-bold text-amber-500 dark:text-amber-300">0</div>
+        </div>
+      </div>
+      <div class="flex flex-col gap-2.5">
+        <button id="btnRetry" class="btn-primary w-full py-3.5 rounded-2xl text-white font-display text-xl font-bold">
+          🔄 Zagraj ponownie
+        </button>
+        <button id="btnMenuOver" class="w-full py-2.5 rounded-2xl font-bold bg-slate-200/60 dark:bg-slate-800/60 text-slate-800 dark:text-slate-200 hover:bg-slate-300/70 dark:hover:bg-slate-700/70 transition">
+          🏠 Menu główne
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL "O AUTORZE" -->
+  <div id="authorModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl w-full max-w-sm p-6 text-center relative">
+      <button id="btnCloseAuthor" class="absolute top-3 right-3 w-8 h-8 rounded-full bg-slate-200/70 dark:bg-slate-800/70 text-slate-800 dark:text-white font-bold hover:scale-105 transition">
+        ✕
+      </button>
+      <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-indigo-500 via-purple-500 to-pink-500 flex items-center justify-center text-3xl shadow-lg">
+        👨‍🚀
+      </div>
+      <h3 class="font-display text-2xl font-bold text-slate-900 dark:text-white mb-1">O autorze</h3>
+      <p class="text-sm text-slate-600 dark:text-slate-300 mb-4">
+        Gra <strong>Galaktyczna Odyseja</strong> została zaprojektowana i stworzona jako interaktywna przygoda kosmiczna na komputery i urządzenia mobilne.
+      </p>
+      <div class="rounded-2xl p-4 bg-slate-200/70 dark:bg-slate-800/70 border border-slate-300/50 dark:border-slate-700/60 mb-5">
+        <div class="text-xs uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">Twórca</div>
+        <div class="font-display text-xl font-bold text-slate-900 dark:text-white mb-2">Damian Kita</div>
+        <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer"
+           class="inline-flex items-center justify-center gap-2 w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm transition shadow-md">
+          🔗 https://linktr.ee/kitadamian
+        </a>
+      </div>
+      <button id="btnCloseAuthorBottom" class="w-full py-2.5 rounded-xl font-bold bg-slate-200/80 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-700 transition">
+        Zamknij
+      </button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      // ============================================================
+      // 1. KONFIGURACJA AUDIO PROCEDURALNEGO (Web Audio API)
+      // ============================================================
+      class SpaceAudio {
+        constructor() {
+          this.ctx = null;
+          this.musicEnabled = true;
+          this.sfxEnabled = true;
+          this.musicTimer = null;
+          this.beatStep = 0;
+          this.starCombo = 0;
+          this.lastStarTime = 0;
+          this.musicGain = null;
+          this.sfxGain = null;
+
+          // Kosmiczno-przygodowa melodia syntezatorowa (w częstotliwościach Hz)
+          this.melodyNotes = [
+            523.25, 0, 659.25, 783.99,  1046.50, 0, 783.99, 659.25,
+            587.33, 0, 698.46, 880.00,  1174.66, 0, 880.00, 783.99,
+            523.25, 659.25, 783.99, 0,  987.77, 880.00, 783.99, 659.25,
+            698.46, 0, 659.25, 587.33,  523.25, 0, 392.00, 0
+          ];
+          this.bassNotes = [
+            130.81, 0, 196.00, 0, 130.81, 0, 196.00, 0,
+            146.83, 0, 220.00, 0, 146.83, 0, 220.00, 0,
+            164.81, 0, 246.94, 0, 164.81, 0, 246.94, 0,
+            174.61, 0, 196.00, 0, 130.81, 0, 196.00, 0
+          ];
+        }
+
+        ensureContext() {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            this.ctx = new AudioCtx();
+
+            this.musicGain = this.ctx.createGain();
+            this.musicGain.gain.value = 0.14;
+            this.musicGain.connect(this.ctx.destination);
+
+            this.sfxGain = this.ctx.createGain();
+            this.sfxGain.gain.value = 0.25;
+            this.sfxGain.connect(this.ctx.destination);
+          }
+          if (this.ctx.state === 'suspended') {
+            this.ctx.resume().catch(() => {});
+          }
+        }
+
+        startMusic() {
+          this.ensureContext();
+          if (this.musicTimer) return;
+          const stepMs = 190;
+          this.musicTimer = setInterval(() => {
+            if (!this.musicEnabled || !this.ctx || this.ctx.state !== 'running') return;
+            const now = this.ctx.currentTime;
+            const mFreq = this.melodyNotes[this.beatStep % this.melodyNotes.length];
+            const bFreq = this.bassNotes[this.beatStep % this.bassNotes.length];
+
+            if (mFreq > 0) {
+              this.playTone(mFreq, 'triangle', 0.18, 0.22, this.musicGain, now);
+              this.playTone(mFreq * 2, 'sine', 0.12, 0.06, this.musicGain, now);
+            }
+            if (bFreq > 0) {
+              this.playTone(bFreq, 'sine', 0.28, 0.35, this.musicGain, now);
+            }
+            this.beatStep++;
+          }, stepMs);
+        }
+
+        stopMusic() {
+          if (this.musicTimer) {
+            clearInterval(this.musicTimer);
+            this.musicTimer = null;
+          }
+        }
+
+        playTone(freq, type, duration, volume, dest, startTime = null) {
+          if (!this.ctx) return;
+          const t = startTime ?? this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, t);
+
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(volume, t + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+
+          osc.connect(gain);
+          gain.connect(dest);
+          osc.start(t);
+          osc.stop(t + duration + 0.02);
+        }
+
+        playJump() {
+          if (!this.sfxEnabled) return;
+          this.ensureContext();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(280, now);
+          osc.frequency.exponentialRampToValueAtTime(680, now + 0.16);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(now);
+          osc.stop(now + 0.19);
+        }
+
+        playLand() {
+          if (!this.sfxEnabled) return;
+          this.ensureContext();
+          if (!this.ctx) return;
+          this.playTone(130, 'triangle', 0.08, 0.2, this.sfxGain);
+        }
+
+        playSpin() {
+          if (!this.sfxEnabled) return;
+          this.ensureContext();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(340, now);
+          osc.frequency.exponentialRampToValueAtTime(980, now + 0.12);
+          osc.frequency.exponentialRampToValueAtTime(420, now + 0.24);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(now);
+          osc.stop(now + 0.26);
+        }
+
+        playStar() {
+          if (!this.sfxEnabled) return;
+          this.ensureContext();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          if (now - this.lastStarTime < 1.8) {
+            this.starCombo = Math.min(this.starCombo + 1, 7);
+          } else {
+            this.starCombo = 0;
+          }
+          this.lastStarTime = now;
+          const baseFreq = 660 * Math.pow(1.09, this.starCombo);
+          this.playTone(baseFreq, 'sine', 0.14, 0.24, this.sfxGain, now);
+          this.playTone(baseFreq * 1.5, 'triangle', 0.22, 0.16, this.sfxGain, now + 0.05);
+        }
+
+        playPowerStar() {
+          if (!this.sfxEnabled) return;
+          this.ensureContext();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+          notes.forEach((n, i) => {
+            this.playTone(n, 'triangle', 0.3, 0.22, this.sfxGain, now + i * 0.07);
+          });
+        }
+
+        playEnemyDefeat() {
+          if (!this.sfxEnabled) return;
+          this.ensureContext();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(520, now);
+          osc.frequency.exponentialRampToValueAtTime(160, now + 0.18);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(now);
+          osc.stop(now + 0.21);
+        }
+
+        playHurt() {
+          if (!this.sfxEnabled) return;
+          this.ensureContext();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          this.playTone(220, 'sawtooth', 0.22, 0.24, this.sfxGain, now);
+          this.playTone(150, 'sawtooth', 0.28, 0.24, this.sfxGain, now + 0.1);
+        }
+
+        playLevelClear() {
+          if (!this.sfxEnabled) return;
+          this.ensureContext();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const fanfare = [523.25, 659.25, 783.99, 1046.5, 987.77, 1046.5];
+          const times = [0, 0.1, 0.2, 0.32, 0.48, 0.6];
+          fanfare.forEach((f, i) => {
+            this.playTone(f, 'triangle', 0.32, 0.25, this.sfxGain, now + times[i]);
+          });
+        }
+
+        playGameOver() {
+          if (!this.sfxEnabled) return;
+          this.ensureContext();
+          if (!this.ctx) return;
+          const now = this.ctx.currentTime;
+          const notes = [392.0, 349.23, 329.63, 261.63];
+          notes.forEach((f, i) => {
+            this.playTone(f, 'triangle', 0.36, 0.24, this.sfxGain, now + i * 0.18);
+          });
+        }
+      }
+
+      const audio = new SpaceAudio();
+
+      // ============================================================
+      // 2. REFERENCJE DOM I STAN APLIKACJI
+      // ============================================================
+      const canvas = document.getElementById('gameCanvas');
+      const ctx = canvas.getContext('2d');
+
+      const ui = {
+        hud: document.getElementById('hud'),
+        hudHearts: document.getElementById('hudHearts'),
+        hudStars: document.getElementById('hudStars'),
+        hudPowerIcon: document.getElementById('hudPowerIcon'),
+        hudPowerText: document.getElementById('hudPowerText'),
+        hudLevel: document.getElementById('hudLevel'),
+        hudScore: document.getElementById('hudScore'),
+        touchControls: document.getElementById('touchControls'),
+        startScreen: document.getElementById('startScreen'),
+        pauseScreen: document.getElementById('pauseScreen'),
+        levelClearScreen: document.getElementById('levelClearScreen'),
+        gameOverScreen: document.getElementById('gameOverScreen'),
+        authorModal: document.getElementById('authorModal'),
+        gameToast: document.getElementById('gameToast'),
+        bestScoreValue: document.getElementById('bestScoreValue'),
+        levelClearTitle: document.getElementById('levelClearTitle'),
+        levelClearSubtitle: document.getElementById('levelClearSubtitle'),
+        clearScore: document.getElementById('clearScore'),
+        clearStars: document.getElementById('clearStars'),
+        overScore: document.getElementById('overScore'),
+        overBest: document.getElementById('overBest'),
+      };
+
+      let viewWidth = window.innerWidth;
+      let viewHeight = window.innerHeight;
+      let dpr = Math.min(window.devicePixelRatio || 1, 2);
+      let isDark = true;
+
+      let gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'levelClear' | 'gameOver'
+      let levelIndex = 0;
+      let loopCycle = 1;
+      let score = 0;
+      let bestScore = parseInt(localStorage.getItem('galaktyczna_odyseja_best') || '0', 10);
+      let lives = 3;
+      let toastTimer = null;
+
+      ui.bestScoreValue.textContent = bestScore;
+
+      function resizeCanvas() {
+        viewWidth = window.innerWidth;
+        viewHeight = window.innerHeight;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(viewWidth * dpr);
+        canvas.height = Math.floor(viewHeight * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      window.addEventListener('resize', resizeCanvas);
+      resizeCanvas();
+
+      // ============================================================
+      // 3. MOTYWY PLANET I DEFINICJE POZIOMÓW (GALAKTYK)
+      // ============================================================
+      const PLANET_THEMES = {
+        grass: {
+          core: '#5c4033',
+          mid: '#7c533e',
+          crust: '#22c55e',
+          crustLight: '#4ade80',
+          glow: 'rgba(74, 222, 128, 0.35)',
+          detail: '#15803d',
+        },
+        ice: {
+          core: '#1e3a8a',
+          mid: '#2563eb',
+          crust: '#7dd3fc',
+          crustLight: '#e0f2fe',
+          glow: 'rgba(125, 211, 252, 0.4)',
+          detail: '#38bdf8',
+        },
+        lava: {
+          core: '#450a0a',
+          mid: '#7f1d1d',
+          crust: '#f97316',
+          crustLight: '#fdba74',
+          glow: 'rgba(249, 115, 22, 0.42)',
+          detail: '#ef4444',
+        },
+        crystal: {
+          core: '#3b0764',
+          mid: '#6b21a8',
+          crust: '#d946ef',
+          crustLight: '#f5d0fe',
+          glow: 'rgba(217, 70, 239, 0.42)',
+          detail: '#a855f7',
+        },
+        moon: {
+          core: '#334155',
+          mid: '#64748b',
+          crust: '#cbd5e1',
+          crustLight: '#f1f5f9',
+          glow: 'rgba(203, 213, 225, 0.3)',
+          detail: '#475569',
+        }
+      };
+
+      const GALAXIES = [
+        {
+          name: 'Szmaragdowa Galaktyka',
+          planets: [
+            { x: 0, y: 0, r: 120, type: 'grass', gravity: 1.0, stars: 5, enemies: 1 },
+            { x: 350, y: -120, r: 85, type: 'moon', gravity: 0.9, stars: 4, enemies: 1 },
+            { x: 670, y: 40, r: 105, type: 'ice', gravity: 1.0, stars: 4, enemies: 1, hasPowerStar: true },
+            { x: 300, y: 260, r: 70, type: 'crystal', gravity: 0.85, stars: 3, enemies: 0 },
+          ],
+          spawnPlanet: 0,
+        },
+        {
+          name: 'Kryształowy Pas',
+          planets: [
+            { x: 0, y: 0, r: 100, type: 'ice', gravity: 0.95, stars: 4, enemies: 1 },
+            { x: 310, y: -190, r: 75, type: 'crystal', gravity: 0.9, stars: 4, enemies: 1 },
+            { x: 620, y: -60, r: 115, type: 'moon', gravity: 1.05, stars: 5, enemies: 2 },
+            { x: 930, y: -230, r: 95, type: 'crystal', gravity: 0.95, stars: 4, enemies: 1, hasPowerStar: true },
+            { x: 360, y: 180, r: 85, type: 'grass', gravity: 0.95, stars: 4, enemies: 1 },
+          ],
+          spawnPlanet: 0,
+        },
+        {
+          name: 'Wulkaniczna Mgławica',
+          planets: [
+            { x: 0, y: 0, r: 105, type: 'moon', gravity: 1.0, stars: 4, enemies: 1 },
+            { x: 340, y: -150, r: 95, type: 'lava', gravity: 1.05, stars: 5, enemies: 2 },
+            { x: 680, y: 80, r: 85, type: 'ice', gravity: 0.95, stars: 4, enemies: 1 },
+            { x: 1010, y: -110, r: 115, type: 'lava', gravity: 1.1, stars: 5, enemies: 2 },
+            { x: 1320, y: 80, r: 90, type: 'crystal', gravity: 0.95, stars: 4, enemies: 1, hasPowerStar: true },
+          ],
+          spawnPlanet: 0,
+        },
+        {
+          name: 'Korona Gwiazd',
+          planets: [
+            { x: 0, y: 0, r: 95, type: 'crystal', gravity: 1.0, stars: 4, enemies: 1 },
+            { x: 290, y: -210, r: 80, type: 'lava', gravity: 1.0, stars: 4, enemies: 1 },
+            { x: 610, y: -250, r: 100, type: 'ice', gravity: 1.0, stars: 5, enemies: 2 },
+            { x: 890, y: 0, r: 110, type: 'grass', gravity: 1.05, stars: 5, enemies: 2 },
+            { x: 560, y: 200, r: 85, type: 'lava', gravity: 1.05, stars: 4, enemies: 2 },
+            { x: 1210, y: -130, r: 105, type: 'crystal', gravity: 1.0, stars: 5, enemies: 2, hasPowerStar: true },
+          ],
+          spawnPlanet: 0,
+        }
+      ];
+
+      // ============================================================
+      // 4. OBIEKTY GRY I TŁO PARALAKSY
+      // ============================================================
+      let planets = [];
+      let starBits = [];
+      let enemies = [];
+      let particles = [];
+      let powerStar = null;
+      let portal = null;
+      let collectedStars = 0;
+      let totalStars = 0;
+      let portalOpen = false;
+
+      // Gwiazdy i meteory w tle
+      const bgStars = Array.from({ length: 130 }, () => ({
+        x: Math.random() * 2400 - 1200,
+        y: Math.random() * 1600 - 800,
+        size: Math.random() * 2.2 + 0.6,
+        alpha: Math.random() * 0.7 + 0.3,
+        parallax: Math.random() * 0.25 + 0.05,
+        twinkle: Math.random() * Math.PI * 2,
+      }));
+      const meteors = [];
+
+      // Kamera
+      const camera = { x: 0, y: 0, shake: 0 };
+
+      // Gracz
+      const player = {
+        x: 0,
+        y: -140,
+        vx: 0,
+        vy: 0,
+        radius: 16,
+        angle: 0, // Kąt orientacji postaci (góra = radialnie od planety)
+        facing: 1,
+        grounded: false,
+        planetIndex: 0,
+        jumpCooldown: 0,
+        spinTimer: 0,
+        spinCooldown: 0,
+        invulnTimer: 0,
+        runCycle: 0,
+        capeWave: 0,
+      };
+
+      // Sterowanie (klawiatura + dotyk)
+      const input = {
+        left: false,
+        right: false,
+        jump: false,
+        jumpPressed: false,
+        spinPressed: false,
+      };
+
+      function showToast(text, duration = 2200) {
+        const box = ui.gameToast.firstElementChild;
+        box.textContent = text;
+        ui.gameToast.classList.remove('hidden');
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          ui.gameToast.classList.add('hidden');
+        }, duration);
+      }
+
+      function spawnParticles(x, y, color, count = 12, speed = 150) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = (Math.random() * 0.7 + 0.3) * speed;
+          particles.push({
+            x, y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd,
+            life: 0.4 + Math.random() * 0.35,
+            maxLife: 0.75,
+            size: Math.random() * 4 + 2,
+            color,
+          });
+        }
+      }
+
+      function loadLevel(idx) {
+        const template = GALAXIES[idx % GALAXIES.length];
+        planets = template.planets.map((p, i) => ({
+          ...p,
+          id: i,
+          theme: PLANET_THEMES[p.type] || PLANET_THEMES.grass,
+          decor: Array.from({ length: Math.max(5, Math.floor(p.r / 18)) }, (_, k) => ({
+            angle: (k / Math.max(5, Math.floor(p.r / 18))) * Math.PI * 2 + Math.random() * 0.35,
+            size: 5 + Math.random() * 8,
+            kind: Math.random() > 0.5 ? 0 : 1,
+          })),
+        }));
+
+        starBits = [];
+        enemies = [];
+        particles = [];
+        powerStar = null;
+        portal = null;
+        collectedStars = 0;
+        portalOpen = false;
+
+        planets.forEach((p, pIdx) => {
+          // Złote gwiazdki (Star Bits) wokół planety
+          const starCount = p.stars || 4;
+          for (let i = 0; i < starCount; i++) {
+            const ang = (i / starCount) * Math.PI * 2 - Math.PI / 2;
+            const dist = p.r + 36 + (i % 2 === 0 ? 0 : 20);
+            starBits.push({
+              x: p.x + Math.cos(ang) * dist,
+              y: p.y + Math.sin(ang) * dist,
+              baseDist: dist,
+              angle: ang,
+              planetIndex: pIdx,
+              collected: false,
+              pulse: Math.random() * Math.PI * 2,
+            });
+          }
+
+          // Przeciwnicy krążący po powierzchni planety
+          const enemyCount = p.enemies || 0;
+          for (let e = 0; e < enemyCount; e++) {
+            const ang = (e / Math.max(1, enemyCount)) * Math.PI * 2 + 1.1;
+            const speedDir = e % 2 === 0 ? 1 : -1;
+            enemies.push({
+              planetIndex: pIdx,
+              angle: ang,
+              speed: (0.75 + 0.12 * loopCycle + Math.random() * 0.35) * speedDir,
+              radius: 14,
+              alive: true,
+              bob: Math.random() * Math.PI * 2,
+              x: 0,
+              y: 0,
+            });
+          }
+
+          // Duża Gwiazda Energii (Power Star) oraz Portal
+          if (p.hasPowerStar) {
+            const topAng = -Math.PI / 2;
+            powerStar = {
+              planetIndex: pIdx,
+              angle: topAng,
+              dist: p.r + 74,
+              x: p.x + Math.cos(topAng) * (p.r + 74),
+              y: p.y + Math.sin(topAng) * (p.r + 74),
+              collected: false,
+              pulse: 0,
+            };
+            portal = {
+              planetIndex: pIdx,
+              angle: Math.PI / 2,
+              dist: p.r + 34,
+              x: p.x + Math.cos(Math.PI / 2) * (p.r + 34),
+              y: p.y + Math.sin(Math.PI / 2) * (p.r + 34),
+              radius: 28,
+              rot: 0,
+            };
+          }
+        });
+
+        totalStars = starBits.length;
+
+        // Ustawienie gracza na planecie startowej
+        const sp = planets[template.spawnPlanet || 0];
+        player.x = sp.x;
+        player.y = sp.y - sp.r - player.radius - 2;
+        player.vx = 0;
+        player.vy = 0;
+        player.angle = -Math.PI / 2;
+        player.grounded = true;
+        player.planetIndex = sp.id;
+        player.spinTimer = 0;
+        player.spinCooldown = 0;
+        player.invulnTimer = 0.6;
+
+        camera.x = player.x;
+        camera.y = player.y;
+
+        updateHud();
+        showToast(`🪐 ${template.name}${loopCycle > 1 ? ` (Pętla ${loopCycle})` : ''}`, 2400);
+      }
+
+      function updateHud() {
+        // Serca
+        let heartsHtml = '';
+        for (let i = 0; i < 3; i++) {
+          heartsHtml += `<span class="${i < lives ? 'opacity-100 scale-100' : 'opacity-25 grayscale'} transition-all">${i < lives ? '❤️' : '🤍'}</span>`;
+        }
+        ui.hudHearts.innerHTML = heartsHtml;
+        ui.hudStars.textContent = `${collectedStars}/${totalStars}`;
+        ui.hudLevel.textContent = `Galaktyka ${levelIndex + 1 + (loopCycle - 1) * GALAXIES.length}`;
+        ui.hudScore.textContent = score.toLocaleString('pl-PL');
+
+        if (portalOpen) {
+          ui.hudPowerIcon.textContent = '🌀';
+          ui.hudPowerText.textContent = 'Portal otwarty!';
+        } else {
+          ui.hudPowerIcon.textContent = '🔒';
+          ui.hudPowerText.textContent = 'Zdobądź Gwiazdę';
+        }
+      }
+
+      function saveBestScore() {
+        if (score > bestScore) {
+          bestScore = score;
+          localStorage.setItem('galaktyczna_odyseja_best', String(bestScore));
+          ui.bestScoreValue.textContent = bestScore;
+        }
+      }
+
+      // ============================================================
+      // 5. FIZYKA PLANETARNA I LOGIKA GRY
+      // ============================================================
+      function getNearestPlanet(x, y) {
+        let best = planets[0];
+        let bestDist = Infinity;
+        for (let i = 0; i < planets.length; i++) {
+          const p = planets[i];
+          const d = Math.hypot(x - p.x, y - p.y) - p.r;
+          if (d < bestDist) {
+            bestDist = d;
+            best = p;
+          }
+        }
+        return best;
+      }
+
+      function update(dt) {
+        // Animacja meteorów w tle
+        if (Math.random() < 0.015) {
+          meteors.push({
+            x: camera.x + (Math.random() - 0.5) * viewWidth * 1.6,
+            y: camera.y - viewHeight * 0.65,
+            vx: -280 - Math.random() * 180,
+            vy: 180 + Math.random() * 140,
+            life: 0.9,
+            maxLife: 0.9,
+          });
+        }
+        for (let i = meteors.length - 1; i >= 0; i--) {
+          const m = meteors[i];
+          m.x += m.vx * dt;
+          m.y += m.vy * dt;
+          m.life -= dt;
+          if (m.life <= 0) meteors.splice(i, 1);
+        }
+
+        if (gameState !== 'playing') return;
+
+        // Timery gracza
+        if (player.jumpCooldown > 0) player.jumpCooldown -= dt;
+        if (player.spinTimer > 0) player.spinTimer -= dt;
+        if (player.spinCooldown > 0) player.spinCooldown -= dt;
+        if (player.invulnTimer > 0) player.invulnTimer -= dt;
+        if (camera.shake > 0) camera.shake = Math.max(0, camera.shake - dt * 18);
+
+        // Wyznacz najbliższą planetę (grawitacja radialna)
+        const planet = getNearestPlanet(player.x, player.y);
+        player.planetIndex = planet.id;
+
+        const dx = player.x - planet.x;
+        const dy = player.y - planet.y;
+        const dist = Math.hypot(dx, dy) || 0.001;
+        const nx = dx / dist; // normalna "w górę" od planety
+        const ny = dy / dist;
+        const tx = -ny;       // styczna (w prawo względem gracza stojącego na planecie)
+        const ty = nx;
+
+        // Gładkie dopasowanie kąta orientacji gracza do powierzchni planety
+        const targetAngle = Math.atan2(ny, nx);
+        let angleDiff = targetAngle - player.angle;
+        while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
+        while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
+        player.angle += angleDiff * Math.min(1, dt * 14);
+
+        // Składowa grawitacji (trochę lżejsza przy dużej wysokości dla efektu orbitalnego skoku)
+        const gravityStrength = 760 * (planet.gravity || 1);
+        player.vx -= nx * gravityStrength * dt;
+        player.vy -= ny * gravityStrength * dt;
+
+        // Ruch wzdłuż stycznej planety
+        const moveInput = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+        if (moveInput !== 0) {
+          player.facing = moveInput;
+          player.runCycle += dt * (player.grounded ? 14 : 5);
+        } else {
+          player.runCycle *= 0.85;
+        }
+        player.capeWave += dt * 7;
+
+        const maxTangentialSpeed = player.grounded ? 265 : 230;
+        const currentVt = player.vx * tx + player.vy * ty;
+        const currentVn = player.vx * nx + player.vy * ny;
+
+        const desiredVt = moveInput * maxTangentialSpeed;
+        const accel = player.grounded ? 16 : 6.5;
+        const nextVt = currentVt + (desiredVt - currentVt) * Math.min(1, dt * accel);
+
+        let nextVn = currentVn;
+
+        // Skok orbitalny
+        if (input.jumpPressed && player.grounded && player.jumpCooldown <= 0) {
+          nextVn = 445;
+          player.grounded = false;
+          player.jumpCooldown = 0.14;
+          audio.playJump();
+          spawnParticles(player.x - nx * player.radius, player.y - ny * player.radius, '#fde047', 8, 120);
+        }
+
+        // Atak wirowy (Spin Attack)
+        if (input.spinPressed && player.spinCooldown <= 0) {
+          player.spinTimer = 0.36;
+          player.spinCooldown = 0.62;
+          audio.playSpin();
+          spawnParticles(player.x, player.y, '#38bdf8', 16, 210);
+          // Dodatkowy impuls w powietrzu (w stylu Mario Galaxy!)
+          if (!player.grounded && nextVn < 220) {
+            nextVn = 240;
+          }
+        }
+
+        input.jumpPressed = false;
+        input.spinPressed = false;
+
+        // Złożenie prędkości z powrotem do układu XY
+        player.vx = tx * nextVt + nx * nextVn;
+        player.vy = ty * nextVt + ny * nextVn;
+
+        // Lekkie tłumienie w przestrzeni kosmicznej
+        player.vx *= 0.996;
+        player.vy *= 0.996;
+
+        // Aktualizacja pozycji
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+
+        // Kolizja z powierzchnią każdej planety
+        const wasGrounded = player.grounded;
+        player.grounded = false;
+        for (let i = 0; i < planets.length; i++) {
+          const p = planets[i];
+          const pdx = player.x - p.x;
+          const pdy = player.y - p.y;
+          const pdist = Math.hypot(pdx, pdy) || 0.001;
+          const minDist = p.r + player.radius;
+
+          if (pdist <= minDist + 2) {
+            const pnx = pdx / pdist;
+            const pny = pdy / pdist;
+            player.x = p.x + pnx * minDist;
+            player.y = p.y + pny * minDist;
+
+            const vn = player.vx * pnx + player.vy * pny;
+            if (vn < 0) {
+              if (!wasGrounded && vn < -180) {
+                audio.playLand();
+                spawnParticles(player.x - pnx * player.radius, player.y - pny * player.radius, p.theme.crustLight, 6, 80);
+              }
+              player.vx -= pnx * vn;
+              player.vy -= pny * vn;
+            }
+            player.grounded = true;
+          }
+        }
+
+        // Ograniczenie przed ucieczką w nieskończoność kosmosu
+        if (dist > 760) {
+          player.vx -= nx * 620 * dt;
+          player.vy -= ny * 620 * dt;
+        }
+
+        // Aktualizacja gwiazdek (Star Bits)
+        for (let i = 0; i < starBits.length; i++) {
+          const s = starBits[i];
+          if (s.collected) continue;
+          s.pulse += dt * 4;
+          const d = Math.hypot(player.x - s.x, player.y - s.y);
+          if (d < player.radius + 19) {
+            s.collected = true;
+            collectedStars++;
+            score += 100;
+            saveBestScore();
+            audio.playStar();
+            spawnParticles(s.x, s.y, '#fde047', 12, 170);
+            updateHud();
+          }
+        }
+
+        // Gwiazda Energii (Power Star)
+        if (powerStar && !powerStar.collected) {
+          powerStar.pulse += dt * 3.5;
+          const d = Math.hypot(player.x - powerStar.x, player.y - powerStar.y);
+          if (d < player.radius + 26) {
+            powerStar.collected = true;
+            portalOpen = true;
+            score += 500;
+            saveBestScore();
+            audio.playPowerStar();
+            spawnParticles(powerStar.x, powerStar.y, '#fef08a', 26, 260);
+            camera.shake = 6;
+            showToast('🌀 Portal otwarty! Wskocz do niego!', 3000);
+            updateHud();
+          }
+        }
+
+        // Portal do następnej galaktyki
+        if (portal) {
+          portal.rot += dt * (portalOpen ? 3.5 : 0.7);
+          if (portalOpen) {
+            const d = Math.hypot(player.x - portal.x, player.y - portal.y);
+            if (d < player.radius + portal.radius) {
+              triggerLevelClear();
+              return;
+            }
+          }
+        }
+
+        // Aktualizacja przeciwników
+        for (let i = 0; i < enemies.length; i++) {
+          const e = enemies[i];
+          if (!e.alive) continue;
+          const ep = planets[e.planetIndex];
+          e.angle += e.speed * dt;
+          e.bob += dt * 6;
+          e.x = ep.x + Math.cos(e.angle) * (ep.r + e.radius + Math.abs(Math.sin(e.bob)) * 4);
+          e.y = ep.y + Math.sin(e.angle) * (ep.r + e.radius + Math.abs(Math.sin(e.bob)) * 4);
+
+          const distToPlayer = Math.hypot(player.x - e.x, player.y - e.y);
+          const spinHit = player.spinTimer > 0 && distToPlayer < player.radius + e.radius + 34;
+
+          if (spinHit) {
+            defeatEnemy(e, '#38bdf8');
+          } else if (distToPlayer < player.radius + e.radius - 2) {
+            // Sprawdź czy gracz skoczył na przeciwnika "z góry" względem planety
+            const pDist = Math.hypot(player.x - ep.x, player.y - ep.y);
+            const eDist = Math.hypot(e.x - ep.x, e.y - ep.y);
+            const pVn = player.vx * ((player.x - ep.x) / pDist) + player.vy * ((player.y - ep.y) / pDist);
+
+            if (pDist > eDist + 6 && pVn < 120) {
+              defeatEnemy(e, '#fb923c');
+              // Odbicie od pokonanego przeciwnika
+              const bnx = (player.x - ep.x) / pDist;
+              const bny = (player.y - ep.y) / pDist;
+              player.vx = bnx * 360;
+              player.vy = bny * 360;
+              player.grounded = false;
+            } else if (player.invulnTimer <= 0) {
+              hurtPlayer(ep, e);
+            }
+          }
+        }
+
+        // Cząsteczki
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const pt = particles[i];
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.vx *= 0.96;
+          pt.vy *= 0.96;
+          pt.life -= dt;
+          if (pt.life <= 0) particles.splice(i, 1);
+        }
+
+        // Płynne podążanie kamery
+        camera.x += (player.x - camera.x) * Math.min(1, dt * 6.5);
+        camera.y += (player.y - camera.y) * Math.min(1, dt * 6.5);
+      }
+
+      function defeatEnemy(enemy, color) {
+        enemy.alive = false;
+        score += 250;
+        saveBestScore();
+        audio.playEnemyDefeat();
+        spawnParticles(enemy.x, enemy.y, color, 18, 220);
+        camera.shake = 5;
+        updateHud();
+      }
+
+      function hurtPlayer(planet, enemy) {
+        lives--;
+        player.invulnTimer = 1.6;
+        camera.shake = 10;
+        audio.playHurt();
+        spawnParticles(player.x, player.y, '#ef4444', 18, 200);
+
+        const dx = player.x - enemy.x;
+        const dy = player.y - enemy.y;
+        const d = Math.hypot(dx, dy) || 1;
+        player.vx = (dx / d) * 290;
+        player.vy = (dy / d) * 290;
+        player.grounded = false;
+
+        updateHud();
+        if (lives <= 0) {
+          triggerGameOver();
+        }
+      }
+
+      function triggerLevelClear() {
+        gameState = 'levelClear';
+        audio.playLevelClear();
+        score += 1000;
+        saveBestScore();
+        ui.clearScore.textContent = score.toLocaleString('pl-PL');
+        ui.clearStars.textContent = `${collectedStars}/${totalStars}`;
+        const nextIdx = (levelIndex + 1) % GALAXIES.length;
+        ui.levelClearTitle.textContent = 'Galaktyka ukończona!';
+        ui.levelClearSubtitle.textContent = `Gotowy na świat: ${GALAXIES[nextIdx].name}?`;
+        ui.levelClearScreen.classList.remove('hidden');
+        ui.touchControls.classList.add('hidden');
+      }
+
+      function triggerGameOver() {
+        gameState = 'gameOver';
+        audio.playGameOver();
+        saveBestScore();
+        ui.overScore.textContent = score.toLocaleString('pl-PL');
+        ui.overBest.textContent = bestScore.toLocaleString('pl-PL');
+        ui.gameOverScreen.classList.remove('hidden');
+        ui.touchControls.classList.add('hidden');
+      }
+
+      // ============================================================
+      // 6. RENDEROWANIE (Canvas 2D)
+      // ============================================================
+      function drawBackground() {
+        // Gradacja tła: tryb ciemny vs tryb jasny (Kosmiczny Świt)
+        const bgGrad = ctx.createRadialGradient(
+          viewWidth * 0.5, viewHeight * 0.35, 50,
+          viewWidth * 0.5, viewHeight * 0.5, Math.max(viewWidth, viewHeight)
+        );
+        if (isDark) {
+          bgGrad.addColorStop(0, '#1e1b4b');
+          bgGrad.addColorStop(0.5, '#0f172a');
+          bgGrad.addColorStop(1, '#020617');
+        } else {
+          bgGrad.addColorStop(0, '#fdf2f8');
+          bgGrad.addColorStop(0.45, '#e0e7ff');
+          bgGrad.addColorStop(1, '#bae6fd');
+        }
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, viewWidth, viewHeight);
+
+        // Mgławice
+        ctx.save();
+        const nebX = viewWidth * 0.25 - camera.x * 0.04;
+        const nebY = viewHeight * 0.3 - camera.y * 0.04;
+        const neb = ctx.createRadialGradient(nebX, nebY, 10, nebX, nebY, 320);
+        neb.addColorStop(0, isDark ? 'rgba(168, 85, 247, 0.22)' : 'rgba(244, 114, 182, 0.25)');
+        neb.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = neb;
+        ctx.fillRect(0, 0, viewWidth, viewHeight);
+        ctx.restore();
+
+        // Gwiazdy z paralaksą
+        const time = performance.now() * 0.002;
+        bgStars.forEach(st => {
+          const sx = ((st.x - camera.x * st.parallax) % viewWidth + viewWidth) % viewWidth;
+          const sy = ((st.y - camera.y * st.parallax) % viewHeight + viewHeight) % viewHeight;
+          const alpha = st.alpha * (0.7 + 0.3 * Math.sin(time + st.twinkle));
+          ctx.fillStyle = isDark
+            ? `rgba(248, 250, 252, ${alpha})`
+            : `rgba(79, 70, 229, ${alpha * 0.45})`;
+          ctx.beginPath();
+          ctx.arc(sx, sy, st.size, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        // Meteory
+        meteors.forEach(m => {
+          const sx = m.x - camera.x + viewWidth / 2;
+          const sy = m.y - camera.y + viewHeight / 2;
+          const a = Math.max(0, m.life / m.maxLife);
+          ctx.strokeStyle = isDark ? `rgba(253, 224, 71, ${a})` : `rgba(236, 72, 153, ${a})`;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx - m.vx * 0.14, sy - m.vy * 0.14);
+          ctx.stroke();
+        });
+      }
+
+      function drawPlanet(p) {
+        ctx.save();
+        ctx.translate(p.x, p.y);
+
+        // Poświata grawitacyjna / atmosfera
+        const glowGrad = ctx.createRadialGradient(0, 0, p.r * 0.85, 0, 0, p.r + 42);
+        glowGrad.addColorStop(0, p.theme.glow);
+        glowGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glowGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r + 42, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtelny pierścień grawitacji
+        ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.08)' : 'rgba(79,70,229,0.12)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([6, 8]);
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r + 36, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Rdzeń planety
+        const bodyGrad = ctx.createRadialGradient(-p.r * 0.3, -p.r * 0.3, p.r * 0.1, 0, 0, p.r);
+        bodyGrad.addColorStop(0, p.theme.mid);
+        bodyGrad.addColorStop(1, p.theme.core);
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Skorupa / powierzchnia planety
+        ctx.strokeStyle = p.theme.crust;
+        ctx.lineWidth = 12;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r - 4, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Jasna krawędź
+        ctx.strokeStyle = p.theme.crustLight;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.r + 0.5, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Kratery / detale na powierzchni
+        p.decor.forEach(d => {
+          const dx = Math.cos(d.angle) * (p.r - 22);
+          const dy = Math.sin(d.angle) * (p.r - 22);
+          ctx.fillStyle = 'rgba(0,0,0,0.18)';
+          ctx.beginPath();
+          ctx.arc(dx, dy, d.size, 0, Math.PI * 2);
+          ctx.fill();
+        });
+
+        ctx.restore();
+      }
+
+      function drawStarShape(x, y, spikes, outerR, innerR, color, strokeColor) {
+        let rot = Math.PI / 2 * 3;
+        const step = Math.PI / spikes;
+        ctx.beginPath();
+        ctx.moveTo(x, y - outerR);
+        for (let i = 0; i < spikes; i++) {
+          ctx.lineTo(x + Math.cos(rot) * outerR, y + Math.sin(rot) * outerR);
+          rot += step;
+          ctx.lineTo(x + Math.cos(rot) * innerR, y + Math.sin(rot) * innerR);
+          rot += step;
+        }
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+        if (strokeColor) {
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        }
+      }
+
+      function drawPlayer() {
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        // Obrót postaci radialnie od środka planety
+        ctx.rotate(player.angle + Math.PI / 2);
+
+        // Efekt migania po otrzymaniu obrażeń
+        if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 16) % 2 === 0) {
+          ctx.globalAlpha = 0.45;
+        }
+
+        // Fala uderzeniowa Spin Attack
+        if (player.spinTimer > 0) {
+          const p = 1 - player.spinTimer / 0.36;
+          ctx.strokeStyle = `rgba(56, 189, 248, ${1 - p})`;
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(0, 0, 24 + p * 34, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.rotate(player.spinTimer * 30);
+        }
+
+        const flip = player.facing;
+        const runOff = Math.sin(player.runCycle) * 5;
+
+        // Peleryna kosmiczna
+        ctx.fillStyle = '#ec4899';
+        ctx.beginPath();
+        ctx.moveTo(-4 * flip, -2);
+        ctx.quadraticCurveTo(
+          -20 * flip,
+          6 + Math.sin(player.capeWave) * 4,
+          -14 * flip,
+          15
+        );
+        ctx.lineTo(-2 * flip, 10);
+        ctx.closePath();
+        ctx.fill();
+
+        // Nogi
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.ellipse(-5 + runOff, 12, 4.5, 5.5, 0, 0, Math.PI * 2);
+        ctx.ellipse(5 - runOff, 12, 4.5, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tułów (skafander)
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.roundRect(-10, -4, 20, 16, 7);
+        ctx.fill();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // Głowa / hełm
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.arc(0, -10, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#0ea5e9';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Wizjer
+        ctx.fillStyle = '#1e1b4b';
+        ctx.beginPath();
+        ctx.ellipse(3.5 * flip, -10, 7, 5.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Odblask na wizjerze + oczy
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(5 * flip, -11, 2, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Retro czapka/antena na hełmie
+        ctx.fillStyle = '#f59e0b';
+        ctx.beginPath();
+        ctx.arc(0, -24, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(0, -21);
+        ctx.lineTo(0, -19);
+        ctx.stroke();
+
+        ctx.restore();
+      }
+
+      function drawEnemy(e) {
+        if (!e.alive) return;
+        const p = planets[e.planetIndex];
+        const ang = Math.atan2(e.y - p.y, e.x - p.x);
+
+        ctx.save();
+        ctx.translate(e.x, e.y);
+        ctx.rotate(ang + Math.PI / 2);
+
+        // Korpus kosmicznego stworka / drona
+        ctx.fillStyle = '#9333ea';
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+
+        // Oczy
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(-5, -2, 3.5, 0, Math.PI * 2);
+        ctx.arc(5, -2, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#0f172a';
+        ctx.beginPath();
+        ctx.arc(-5, -2, 1.5, 0, Math.PI * 2);
+        ctx.arc(5, -2, 1.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Małe kolce na górze
+        ctx.fillStyle = '#f43f5e';
+        ctx.beginPath();
+        ctx.moveTo(-6, -12);
+        ctx.lineTo(-3, -18);
+        ctx.lineTo(0, -12);
+        ctx.moveTo(0, -12);
+        ctx.lineTo(3, -18);
+        ctx.lineTo(6, -12);
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      function draw() {
+        drawBackground();
+
+        ctx.save();
+        const shakeX = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
+        const shakeY = camera.shake > 0 ? (Math.random() - 0.5) * camera.shake : 0;
+        ctx.translate(viewWidth / 2 - camera.x + shakeX, viewHeight / 2 - camera.y + shakeY);
+
+        // Planety
+        planets.forEach(drawPlanet);
+
+        // Portal
+        if (portal) {
+          ctx.save();
+          ctx.translate(portal.x, portal.y);
+          ctx.rotate(portal.rot);
+          const pr = portal.radius;
+          const pGrad = ctx.createRadialGradient(0, 0, 4, 0, 0, pr);
+          if (portalOpen) {
+            pGrad.addColorStop(0, '#ffffff');
+            pGrad.addColorStop(0.45, '#38bdf8');
+            pGrad.addColorStop(0.85, '#a855f7');
+            pGrad.addColorStop(1, 'rgba(168,85,247,0)');
+          } else {
+            pGrad.addColorStop(0, 'rgba(148,163,184,0.5)');
+            pGrad.addColorStop(1, 'rgba(71,85,105,0)');
+          }
+          ctx.fillStyle = pGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, pr + 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = portalOpen ? '#e0f2fe' : '#64748b';
+          ctx.lineWidth = 3;
+          ctx.setLineDash([8, 6]);
+          ctx.beginPath();
+          ctx.arc(0, 0, pr - 4, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Gwiazdki (Star Bits)
+        starBits.forEach(s => {
+          if (s.collected) return;
+          const scale = 1 + Math.sin(s.pulse) * 0.16;
+          drawStarShape(s.x, s.y, 5, 11 * scale, 5 * scale, '#fde047', '#f59e0b');
+        });
+
+        // Gwiazda Energii (Power Star)
+        if (powerStar && !powerStar.collected) {
+          const scale = 1 + Math.sin(powerStar.pulse) * 0.15;
+          ctx.save();
+          const g = ctx.createRadialGradient(powerStar.x, powerStar.y, 4, powerStar.x, powerStar.y, 42);
+          g.addColorStop(0, 'rgba(254, 240, 138, 0.85)');
+          g.addColorStop(1, 'rgba(254, 240, 138, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(powerStar.x, powerStar.y, 42, 0, Math.PI * 2);
+          ctx.fill();
+          drawStarShape(powerStar.x, powerStar.y, 5, 22 * scale, 10 * scale, '#fef08a', '#f59e0b');
+          ctx.restore();
+        }
+
+        // Przeciwnicy
+        enemies.forEach(drawEnemy);
+
+        // Gracz
+        drawPlayer();
+
+        // Cząsteczki
+        particles.forEach(pt => {
+          const alpha = Math.max(0, pt.life / pt.maxLife);
+          ctx.fillStyle = pt.color;
+          ctx.globalAlpha = alpha;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+          ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+
+        ctx.restore();
+      }
+
+      // ============================================================
+      // 7. GŁÓWNA PĘTLA GRY
+      // ============================================================
+      let lastTime = performance.now();
+      function gameLoop(now) {
+        const dt = Math.min((now - lastTime) / 1000, 0.05);
+        lastTime = now;
+        update(dt);
+        draw();
+        requestAnimationFrame(gameLoop);
+      }
+
+      // ============================================================
+      // 8. OBSŁUGA STEROWANIA (KLAWIATURA + MYSZ + TOUCH)
+      // ============================================================
+      window.addEventListener('keydown', (e) => {
+        if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code)) {
+          e.preventDefault();
+        }
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = true;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = true;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
+          if (!input.jump) input.jumpPressed = true;
+          input.jump = true;
+        }
+        if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyE') {
+          input.spinPressed = true;
+        }
+        if (e.code === 'KeyP' || e.code === 'Escape') {
+          if (gameState === 'playing') pauseGame();
+          else if (gameState === 'paused') resumeGame();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        if (e.code === 'ArrowLeft' || e.code === 'KeyA') input.left = false;
+        if (e.code === 'ArrowRight' || e.code === 'KeyD') input.right = false;
+        if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') input.jump = false;
+      });
+
+      // Kliknięcie na Canvas = Spin Attack podczas gry
+      canvas.addEventListener('mousedown', (e) => {
+        if (gameState === 'playing' && e.button === 0) {
+          input.spinPressed = true;
+        }
+      });
+
+      // Przyciski dotykowe (multi-touch)
+      function bindTouchButton(id, onStart, onEnd) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const start = (e) => {
+          e.preventDefault();
+          el.classList.add('active');
+          onStart();
+        };
+        const end = (e) => {
+          e.preventDefault();
+          el.classList.remove('active');
+          if (onEnd) onEnd();
+        };
+        el.addEventListener('touchstart', start, { passive: false });
+        el.addEventListener('touchend', end, { passive: false });
+        el.addEventListener('touchcancel', end, { passive: false });
+        el.addEventListener('mousedown', start);
+        el.addEventListener('mouseup', end);
+        el.addEventListener('mouseleave', end);
+      }
+
+      bindTouchButton('touchLeft', () => { input.left = true; }, () => { input.left = false; });
+      bindTouchButton('touchRight', () => { input.right = true; }, () => { input.right = false; });
+      bindTouchButton('touchJump', () => { input.jumpPressed = true; input.jump = true; }, () => { input.jump = false; });
+      bindTouchButton('touchSpin', () => { input.spinPressed = true; }, () => {});
+
+      // ============================================================
+      // 9. PRZYCISKI INTERFEJSU, MOTYW I AUDIO
+      // ============================================================
+      function updateAudioIcons() {
+        const mIcon = audio.musicEnabled ? '🎵' : '🔇';
+        const sIcon = audio.sfxEnabled ? '🔊' : '🔕';
+        document.getElementById('iconMusic').textContent = mIcon;
+        document.getElementById('iconMusicStart').textContent = mIcon;
+        document.getElementById('iconSfx').textContent = sIcon;
+        document.getElementById('iconSfxStart').textContent = sIcon;
+      }
+
+      function toggleMusic() {
+        audio.musicEnabled = !audio.musicEnabled;
+        if (audio.musicEnabled) {
+          audio.startMusic();
+        }
+        updateAudioIcons();
+      }
+
+      function toggleSfx() {
+        audio.sfxEnabled = !audio.sfxEnabled;
+        updateAudioIcons();
+      }
+
+      function toggleTheme() {
+        isDark = !isDark;
+        document.documentElement.classList.toggle('dark', isDark);
+        const icon = isDark ? '🌙' : '☀️';
+        document.getElementById('iconTheme').textContent = icon;
+        document.getElementById('iconThemeStart').textContent = icon;
+      }
+
+      function startNewGame() {
+        score = 0;
+        lives = 3;
+        levelIndex = 0;
+        loopCycle = 1;
+        gameState = 'playing';
+        ui.startScreen.classList.add('hidden');
+        ui.gameOverScreen.classList.add('hidden');
+        ui.pauseScreen.classList.add('hidden');
+        ui.levelClearScreen.classList.add('hidden');
+        ui.hud.classList.remove('hidden');
+        ui.touchControls.classList.remove('hidden');
+        loadLevel(levelIndex);
+        audio.ensureContext();
+        audio.startMusic();
+      }
+
+      function pauseGame() {
+        gameState = 'paused';
+        ui.pauseScreen.classList.remove('hidden');
+        ui.touchControls.classList.add('hidden');
+      }
+
+      function resumeGame() {
+        gameState = 'playing';
+        ui.pauseScreen.classList.add('hidden');
+        ui.touchControls.classList.remove('hidden');
+      }
+
+      function goToMenu() {
+        gameState = 'menu';
+        ui.hud.classList.add('hidden');
+        ui.touchControls.classList.add('hidden');
+        ui.pauseScreen.classList.add('hidden');
+        ui.gameOverScreen.classList.add('hidden');
+        ui.levelClearScreen.classList.add('hidden');
+        ui.startScreen.classList.remove('hidden');
+        ui.bestScoreValue.textContent = bestScore;
+      }
+
+      // Podpięcie zdarzeń
+      document.getElementById('btnPlay').addEventListener('click', startNewGame);
+      document.getElementById('btnRetry').addEventListener('click', startNewGame);
+      document.getElementById('btnRestartPause').addEventListener('click', () => {
+        ui.pauseScreen.classList.add('hidden');
+        ui.touchControls.classList.remove('hidden');
+        gameState = 'playing';
+        loadLevel(levelIndex);
+      });
+      document.getElementById('btnPause').addEventListener('click', pauseGame);
+      document.getElementById('btnResume').addEventListener('click', resumeGame);
+      document.getElementById('btnMenuPause').addEventListener('click', goToMenu);
+      document.getElementById('btnMenuOver').addEventListener('click', goToMenu);
+      document.getElementById('btnNextLevel').addEventListener('click', () => {
+        levelIndex++;
+        if (levelIndex >= GALAXIES.length) {
+          levelIndex = 0;
+          loopCycle++;
+        }
+        ui.levelClearScreen.classList.add('hidden');
+        ui.touchControls.classList.remove('hidden');
+        gameState = 'playing';
+        loadLevel(levelIndex);
+      });
+
+      document.getElementById('btnMusic').addEventListener('click', toggleMusic);
+      document.getElementById('btnMusicStart').addEventListener('click', toggleMusic);
+      document.getElementById('btnSfx').addEventListener('click', toggleSfx);
+      document.getElementById('btnSfxStart').addEventListener('click', toggleSfx);
+      document.getElementById('btnTheme').addEventListener('click', toggleTheme);
+      document.getElementById('btnThemeStart').addEventListener('click', toggleTheme);
+
+      // Modal "O autorze"
+      const openAuthor = () => ui.authorModal.classList.remove('hidden');
+      const closeAuthor = () => ui.authorModal.classList.add('hidden');
+      document.getElementById('btnAuthorStart').addEventListener('click', openAuthor);
+      document.getElementById('btnAuthorHud').addEventListener('click', openAuthor);
+      document.getElementById('btnCloseAuthor').addEventListener('click', closeAuthor);
+      document.getElementById('btnCloseAuthorBottom').addEventListener('click', closeAuthor);
+      ui.authorModal.addEventListener('click', (e) => {
+        if (e.target === ui.authorModal) closeAuthor();
+      });
+
+      // Załaduj pierwszą galaktykę w tle ekranu startowego i uruchom pętlę
+      loadLevel(0);
+      requestAnimationFrame(gameLoop);
+    })();
+  </script>
+</body>
+</html>
